@@ -1,0 +1,19 @@
+substitutions:
+  firmware_version: "0.0.0"
+
+packages:
+  core: !include espcontrol-5inch.yaml
+
+esphome:
+  project:
+    name: jtenniswood.espcontrol
+    version: "${firmware_version}"
+
+dashboard_import:
+  package_import_url: github://jtenniswood/espcontrol/devices/elecrow-crowpanel-advanced-p4-5inch/esphome.yaml@main
+
+web_server:
+  port: 80
+  version: 3
+  js_url: ""
+  js_include: "../docs/public/webserver/elecrow-crowpanel-advanced-p4-5inch/www.js"

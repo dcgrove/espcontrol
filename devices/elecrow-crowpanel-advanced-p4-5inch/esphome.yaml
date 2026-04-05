@@ -1,0 +1,37 @@
+# =============================================================================
+# ESPHOME ENTRY POINT - Elecrow CrowPanel Advanced P4 5"
+# =============================================================================
+# User-facing config file. Set your device name and WiFi credentials here.
+# The remote package reference pulls in the full device configuration from
+# GitHub so the device stays up-to-date automatically.
+#
+# NOTE: If using a local clone of this repo instead of the remote package,
+# replace the `packages.setup` section with:
+#   packages:
+#     setup: !include packages.yaml
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Device identity
+# ---------------------------------------------------------------------------
+substitutions:
+  name: "your-device-name"
+  friendly_name: "Your Device Name"
+
+# ---------------------------------------------------------------------------
+# WiFi credentials (stored in secrets.yaml)
+# ---------------------------------------------------------------------------
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# ---------------------------------------------------------------------------
+# Remote package (pulls full config from GitHub)
+# NOTE: Update this URL if you fork the repo. The device_slug and
+#       firmware_manifest_slug substitutions are set in packages.yaml.
+# ---------------------------------------------------------------------------
+packages:
+  setup:
+    url: https://github.com/jtenniswood/espcontrol/
+    file: devices/elecrow-crowpanel-advanced-p4-5inch/packages.yaml
+    refresh: 1sec

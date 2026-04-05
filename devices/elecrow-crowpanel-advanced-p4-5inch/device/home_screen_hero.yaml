@@ -1,0 +1,23 @@
+# =============================================================================
+# HOME SCREEN HERO - Banner image above the button grid
+# =============================================================================
+# Source is a photo of the panel; scaled to fit the content width.
+# CHANGED: Resized from 1014x360 (for 1024-wide 7" display) to 790x160
+#          for the 800x480 5" display.
+#   - Width reduced from 1014 to 790 (800px - 2x5px padding)
+#   - Height reduced from 360 to 160 to preserve vertical space for buttons.
+#     The 5" screen is shorter (480 vs 600), so a tall hero image would
+#     crowd out the button grid. 160px leaves ~275px for buttons below.
+#   - Aspect ratio deliberately changed: the image is a banner, and making
+#     it proportionally shorter helps maintain a usable UI at 480px height.
+# NOTE: The hero image file (home_screen_hero.jpg) is sourced from the
+#       original Guition device directory. Copy or symlink it here, or
+#       replace with a custom image sized for the 5" form factor.
+# =============================================================================
+
+image:
+  - file: home_screen_hero.jpg
+    id: home_screen_hero_img
+    type: RGB565
+    resize: 790x160
+    byte_order: little_endian

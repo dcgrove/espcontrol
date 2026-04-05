@@ -1,0 +1,14 @@
+substitutions:
+  name: "espcontrol-5inch"
+  friendly_name: "Espcontrol 5inch"
+
+esphome:
+  name_add_mac_suffix: true
+
+packages:
+  espcontrol: !include ../devices/elecrow-crowpanel-advanced-p4-5inch/packages.yaml
+
+wifi:
+  ap:
+
+captive_portal:

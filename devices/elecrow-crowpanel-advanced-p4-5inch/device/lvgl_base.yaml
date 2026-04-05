@@ -1,0 +1,11 @@
+# =============================================================================
+# LVGL BASE - Display binding
+# =============================================================================
+# Must be included before any screen files that define LVGL pages.
+# CHANGED: display ID changed from 'my_display' (Guition mipi_dsi) to
+#          'rpi_disp' (Elecrow mipi_rgb parallel RGB display).
+# =============================================================================
+
+lvgl:
+  displays: rpi_disp
+  byte_order: little_endian

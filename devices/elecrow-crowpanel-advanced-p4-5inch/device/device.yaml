@@ -1,0 +1,297 @@
+# =============================================================================
+# DEVICE - Elecrow CrowPanel Advanced P4 5" hardware definition
+# =============================================================================
+# Pin assignments, peripherals, and platform config for the 5" touch panel.
+# Includes the ESP32-P4 main SoC, ESP32-C6 hosted WiFi co-processor,
+# parallel RGB display (ST7262 / mipi_rgb 800x480), GT911 capacitive
+# touchscreen, and I2C-controlled backlight.
+#
+# KEY DIFFERENCES FROM GUITION 7" (guition-esp32-p4-jc1060p470):
+#   - Display: mipi_rgb (parallel RGB 16-bit) vs. mipi_dsi
+#   - Resolution: 800x480 vs. 1024x600
+#   - Display model: custom RGB (ST7262) vs. JC1060P470
+#   - RGB data/sync pins: completely different
+#   - SPI bus (GPIO26/47) for display init sequence
+#   - Backlight: I2C command to 0x2F vs. LEDC PWM (GPIO23)
+#   - WiFi SDIO pins: GPIO49-54 / reset GPIO32 vs. GPIO14-19 / reset GPIO54
+#   - I2C bus pins: SDA=GPIO45, SCL=GPIO46 vs. SDA=GPIO07, SCL=GPIO08
+#   - Touch pins: RST=GPIO36, INT=GPIO42 vs. RST=GPIO22, INT=GPIO21
+#   - No esp_ldo channels (no MIPI-DSI PHY to power)
+#   - execute_from_psram: true (recommended for P4 RGB performance)
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# ESP32-P4 platform (16MB flash, ESP-IDF framework)
+# ---------------------------------------------------------------------------
+esp32:
+  variant: esp32p4
+  flash_size: 16MB
+  cpu_frequency: 360MHZ
+  engineering_sample: true
+  framework:
+    type: esp-idf
+    advanced:
+      execute_from_psram: true
+      enable_idf_experimental_features: true
+      disable_vfs_support_termios: false
+      disable_vfs_support_select: false
+      disable_vfs_support_dir: false
+    sdkconfig_options:
+      CONFIG_SDMMC_HOST_DEFAULT: "y"
+
+# ---------------------------------------------------------------------------
+# External component (sun_calc.h for on-device sunrise/sunset)
+# ---------------------------------------------------------------------------
+external_components:
+  - source:
+      type: git
+      url: https://github.com/jtenniswood/espcontrol
+      ref: main
+      path: components
+    components: [espcontrol]
+    refresh: 0s
+
+espcontrol:
+
+# ---------------------------------------------------------------------------
+# ESPHome core (device name from substitutions)
+# ---------------------------------------------------------------------------
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    # Set backlight to full brightness via I2C as early as possible.
+    # The I2C bus (bus_a) is available from priority 600 onward.
+    priority: 600.0
+    then:
+      - lambda: |-
+          uint8_t cmd[2] = {0x20, 100};
+          id(bus_a).write(0x2F, cmd, 2);
+
+# ---------------------------------------------------------------------------
+# ESP32-C6 co-processor (provides WiFi/BLE via SDIO)
+# CHANGED: All pins differ from Guition 7".
+#   Guition: reset=54 cmd=19 clk=18 d0=14 d1=15 d2=16 d3=17
+#   Elecrow 5": reset=32 cmd=54 clk=53 d0=52 d1=51 d2=50 d3=49
+# ---------------------------------------------------------------------------
+esp32_hosted:
+  variant: esp32c6
+  reset_pin: GPIO32
+  cmd_pin: GPIO54
+  clk_pin: GPIO53
+  d0_pin: GPIO52
+  d1_pin: GPIO51
+  d2_pin: GPIO50
+  d3_pin: GPIO49
+  active_high: true
+
+# ---------------------------------------------------------------------------
+# PSRAM
+# CHANGED: Removed mode: hex (not required / not confirmed for this board).
+#   The Elecrow official config specifies only speed: 200MHz.
+# ---------------------------------------------------------------------------
+psram:
+  speed: 200MHz
+
+# ---------------------------------------------------------------------------
+# OTA updates (ESPHome native + HTTP-based)
+# ---------------------------------------------------------------------------
+ota:
+  - platform: esphome
+  - platform: http_request
+
+# ---------------------------------------------------------------------------
+# Home Assistant API
+# ---------------------------------------------------------------------------
+api:
+  reboot_timeout: 0s
+  homeassistant_states: true
+
+# ---------------------------------------------------------------------------
+# Logging (light component silenced to WARN to reduce noise)
+# ---------------------------------------------------------------------------
+logger:
+  logs:
+    light: WARN
+    lvgl: INFO
+
+# ---------------------------------------------------------------------------
+# HTTP client (used by firmware_update.yaml for OTA from GitHub)
+# ---------------------------------------------------------------------------
+http_request:
+  id: http_req
+  timeout: 10s
+
+# ---------------------------------------------------------------------------
+# Web server (v3 UI with custom JS and sorted config groups)
+# ---------------------------------------------------------------------------
+web_server:
+  port: 80
+  version: 3
+  js_url: https://jtenniswood.github.io/espcontrol/webserver/${device_slug}/www.js
+  sorting_groups:
+    - id: sg_button
+      name: "Button Configuration"
+      sorting_weight: 10
+    - id: sg_display
+      name: "Display Configuration"
+      sorting_weight: 20
+    - id: sg_brightness
+      name: "Brightness"
+      sorting_weight: 25
+    - id: sg_screensaver
+      name: "Screensaver"
+      sorting_weight: 30
+    - id: sg_firmware
+      name: "Firmware"
+      sorting_weight: 40
+
+# ---------------------------------------------------------------------------
+# Restart button (triggers reboot to apply config changes)
+# ---------------------------------------------------------------------------
+button:
+  - platform: restart
+    name: "Apply Configuration"
+    icon: mdi:restart
+    entity_category: config
+
+# ---------------------------------------------------------------------------
+# Backlight (I2C-controlled via STC8H-compatible chip at address 0x2F)
+# CHANGED: Guition uses LEDC PWM on GPIO23.
+#   Elecrow uses an I2C backlight controller. Write command [0x20, level]
+#   to I2C address 0x2F, where level is 0–100 (0=off, 100=full).
+#   A template output converts ESPHome's 0.0–1.0 float to 0–100 and sends it.
+# ---------------------------------------------------------------------------
+output:
+  - platform: template
+    id: gpio_backlight_pwm
+    type: float
+    write_action:
+      - lambda: |-
+          uint8_t level = (uint8_t)(state * 100.0f);
+          uint8_t cmd[2] = {0x20, level};
+          id(bus_a).write(0x2F, cmd, 2);
+
+light:
+  - platform: monochromatic
+    output: gpio_backlight_pwm
+    name: Display Backlight
+    icon: mdi:lightbulb-on
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+    gamma_correct: 1.0
+
+# ---------------------------------------------------------------------------
+# I2C bus — shared by GT911 touchscreen and backlight controller.
+# CHANGED: SDA=GPIO45, SCL=GPIO46 (was GPIO07/GPIO08 on Guition 7").
+#   Pull-ups disabled as on the Guition (board has hardware pull-ups).
+# NOTE: GPIO45 and GPIO46 are also used by the RGB display data bus.
+#   The display driver handles the pin-sharing transparently via ESP-IDF.
+# ---------------------------------------------------------------------------
+i2c:
+  - id: bus_a
+    sda: GPIO45
+    scl: GPIO46
+    frequency: 400kHz
+    sda_pullup_enabled: false
+    scl_pullup_enabled: false
+
+# ---------------------------------------------------------------------------
+# SPI bus — used only during display init (sends init_sequence commands).
+# CHANGED: New for Elecrow 5" (Guition 7" did not need an SPI init bus
+#   because mipi_dsi has its own command channel).
+#   clk=GPIO26, mosi=GPIO47.
+# ---------------------------------------------------------------------------
+spi:
+  - id: spi_bus
+    clk_pin: GPIO26
+    mosi_pin: GPIO47
+
+# ---------------------------------------------------------------------------
+# Touchscreen (GT911 capacitive, wakes screensaver on touch)
+# CHANGED: reset=GPIO36, interrupt=GPIO42 (was GPIO22/GPIO21 on Guition 7").
+# ---------------------------------------------------------------------------
+touchscreen:
+  - platform: gt911
+    id: my_touchscreen
+    i2c_id: bus_a
+    reset_pin: GPIO36
+    interrupt_pin: GPIO42
+    update_interval: 50ms
+    transform:
+      swap_xy: false
+      mirror_x: false
+      mirror_y: false
+    on_touch:
+      - script.execute: screensaver_wake
+
+# ---------------------------------------------------------------------------
+# Display — 5" 800x480 parallel RGB panel (ST7262 driver chip)
+# CHANGED: Guition 7" used platform: mipi_dsi, model: JC1060P470 (1024x600).
+#   Elecrow 5" uses platform: mipi_rgb (parallel RGB 16-bit), 800x480.
+#
+#   Pin mapping (16-bit RGB565):
+#     DE:     GPIO2
+#     HSYNC:  GPIO40
+#     VSYNC:  GPIO41
+#     PCLK:   GPIO3  (inverted)
+#     Red:    GPIO19(R3), GPIO18(R4), GPIO17(R5), GPIO16(R6), GPIO15(R7)
+#     Green:  GPIO14(G2), GPIO13(G3), GPIO12(G4), GPIO11(G5), GPIO10(G6), GPIO9(G7)
+#     Blue:   GPIO8(B3),  GPIO7(B4),  GPIO6(B5),  GPIO5(B6),  GPIO4(B7)
+#
+#   Timing:
+#     PCLK: 16MHz, inverted
+#     HSYNC: back_porch=4, front_porch=8, pulse_width=8
+#     VSYNC: back_porch=4, front_porch=8, pulse_width=8
+#
+#   Init sequence: software reset (0x01) then 18-bit color mode (0x3A, 0x66)
+# ---------------------------------------------------------------------------
+display:
+  - platform: mipi_rgb
+    model: custom
+    id: rpi_disp
+    color_order: RGB
+    update_interval: never
+    auto_clear_enabled: false
+    pclk_frequency: 16MHz
+    pclk_inverted: true
+    dimensions:
+      width: 800
+      height: 480
+    de_pin:
+      number: 2
+    hsync_pin:
+      number: 40
+    vsync_pin:
+      number: 41
+    pclk_pin: 3
+    hsync_back_porch: 4
+    hsync_front_porch: 8
+    hsync_pulse_width: 8
+    vsync_back_porch: 4
+    vsync_front_porch: 8
+    vsync_pulse_width: 8
+    data_pins:
+      red:
+        - 19    # R3
+        - 18    # R4
+        - 17    # R5
+        - 16    # R6
+        - 15    # R7
+      green:
+        - 14    # G2
+        - 13    # G3
+        - 12    # G4
+        - 11    # G5
+        - 10    # G6
+        - 9     # G7
+      blue:
+        - 8     # B3
+        - 7     # B4
+        - 6     # B5
+        - 5     # B6
+        - 4     # B7
+    init_sequence:
+      - [0x01]        # Software reset
+      - [0x3A, 0x66]  # Set pixel format: 18-bit/pixel (RGB666 packed)

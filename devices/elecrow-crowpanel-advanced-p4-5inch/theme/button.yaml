@@ -1,0 +1,56 @@
+# =============================================================================
+# THEME: BUTTON - Sizing, colors, and LVGL style for control buttons
+# =============================================================================
+# Default substitutions for button dimensions and colors, plus the LVGL
+# style definition and theme overrides applied to all buttons on the
+# main page. The "checked" state reflects an entity that is currently on.
+#
+# CHANGED: Button dimensions scaled for 800x480 (from 1024x600 Guition 7"):
+#   Original (7", 1024px wide): button_width=194px, button_height=128px
+#   New     (5", 800px wide):   button_width=150px, button_height=100px
+#
+#   Calculation:
+#     - Usable width: 800 - 5 (pad_left) - 5 (pad_right) = 790px
+#     - With pad_column=10: floor((790+10)/(150+10)) = 5 buttons per row
+#     - Same density as the 7" (which also fits ~5 per row)
+#     - Height scaled proportionally: 128 * (480/600) ≈ 102 → rounded to 100
+#   Result: 20 buttons in 4 rows of 5 — same layout feel as the 7".
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Substitutions (sizing and color defaults used by button_widget.yaml)
+# ---------------------------------------------------------------------------
+substitutions:
+  icon_font: icon_font
+  button_on_color: "0xFF8C00"
+  button_text_color: "0xFFFFFF"
+  button_control_color: "0x313131"
+  button_height: 100px
+  button_width: 150px
+  padding: 10px
+  radius: 8px
+
+lvgl:
+  # ---------------------------------------------------------------------------
+  # Style: "control" (applied to each button via styles: control)
+  # ---------------------------------------------------------------------------
+  style_definitions:
+    - id: control
+      bg_color: $button_control_color
+
+  # ---------------------------------------------------------------------------
+  # Theme: global button defaults and checked (on) state
+  # ---------------------------------------------------------------------------
+  theme:
+    button:
+      text_font: label_font
+      scroll_on_focus: false
+      radius: $radius
+      width: $button_width
+      height: $button_height
+      pad_all: $padding
+      shadow_width: 0
+      text_color: $button_text_color
+      checked:
+        bg_color: $button_on_color
+        text_color: $button_text_color
